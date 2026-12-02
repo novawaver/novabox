@@ -4,7 +4,7 @@ import { initials } from "../format";
 import { addGroup, applyDrop, canStep, dropSlot, moveAccount, moveStep, normalizeRail, patchGroup, railEntries, railWidth, type RailItem, type RailSlot, type RailTarget } from "../rail";
 import { AddAccountDialog } from "./AddAccountDialog";
 import { Overlay } from "./Dialogs";
-import { IconBack, IconNext, IconPlus, IconX } from "./Icons";
+import { IconBack, IconBellOff, IconGroup, IconNext, IconPlus, IconX } from "./Icons";
 import { useMail } from "../state/MailProvider";
 import { isGoogle, type Account, type AccountGroup } from "../types";
 
@@ -26,7 +26,10 @@ export function AccountRail() {
   const wide = mail.settings.showAccountEmails;
   const layout = normalizeRail(mail.accounts, mail.settings);
   const entries = railEntries(mail.accounts, layout);
-  const total = mail.accounts.reduce((sum, account) => sum + account.unread, 0);
+  // An account with notifications paused shows no unread count, alone or in any total.
+  const muted = new Set(mail.settings.mutedAccounts ?? []);
+  const unreadOf = (list: Account[]) => list.reduce((sum, account) => sum + (muted.has(account.id) ? 0 : account.unread), 0);
+  const total = unreadOf(mail.accounts);
 
   const endDrag = () => {
     setDrag(null);
@@ -80,7 +83,8 @@ export function AccountRail() {
         active={mail.query.accountId === account.id}
         color={account.color}
         text={initials(account.name, account.email)}
-        badge={account.unread}
+        badge={muted.has(account.id) ? 0 : account.unread}
+        muted={muted.has(account.id)}
         onClick={() => mail.selectAccount(account.id)}
         onMenu={(x, y, keyboard) => setMenu({ kind: "account", account, x, y, keyboard })}
         onStep={(step) => mail.updateRail((current) => moveStep(current, account.id, step))}
@@ -111,23 +115,27 @@ export function AccountRail() {
         {entries.map((entry) => {
           if (entry.kind === "account") return accountRow(entry.account, null);
           const { group, accounts } = entry;
+          const open = mail.query.groupId === group.id;
           return (
             <div key={group.id} className="shrink-0 py-1">
-              <div className="mx-2 rounded-3xl border border-line py-0.5">
+              {/* A lighter card with a visible edge, so a group reads as one thing apart from loose accounts. */}
+              <div className={`mx-2 rounded-3xl border py-0.5 ${open ? "border-accent bg-panel" : "border-muted/35 bg-panel/60"}`}>
                 <RailRow
                   wide={wide}
                   dragging={drag?.id === group.id}
                   edge={drop?.rowId === group.id ? drop.edge : null}
                   {...rowDrag({ kind: "group", id: group.id }, { kind: "group", id: group.id, collapsed: group.collapsed })}
                 >
+                  {/* Sized to the group's button, so the arrow is placed on the button and not past its edge. */}
+                  <div className={`relative ${wide ? "w-full" : ""}`}>
                   <RailButton
                     label={group.name}
                     wide={wide}
                     square
-                    active={mail.query.groupId === group.id}
+                    active={open}
                     color={GROUP_COLOR}
                     text={initials(group.name, group.name)}
-                    badge={accounts.reduce((sum, account) => sum + account.unread, 0)}
+                    badge={unreadOf(accounts)}
                     onClick={() => mail.selectGroup(group.id)}
                     onMenu={(x, y, keyboard) => setMenu({ kind: "group", group, x, y, keyboard })}
                     onStep={(step) => mail.updateRail((current) => moveStep(current, group.id, step))}
@@ -138,10 +146,11 @@ export function AccountRail() {
                     aria-label={group.collapsed ? `Show accounts in ${group.name}` : `Hide accounts in ${group.name}`}
                     aria-expanded={!group.collapsed}
                     onClick={() => mail.updateRail((current) => patchGroup(current, group.id, { collapsed: !group.collapsed }))}
-                    className={`absolute z-10 grid h-4 w-4 place-items-center rounded-full border border-line bg-panel text-muted hover:text-ink ${wide ? "right-2 top-1/2 -translate-y-1/2" : "bottom-0.5 left-0.5"}`}
+                    className={`absolute z-10 grid place-items-center rounded-full border border-muted/40 bg-panel text-muted shadow-sm hover:border-accent hover:text-ink ${wide ? "right-2 top-1/2 h-6 w-6 -translate-y-1/2" : "-bottom-1 -right-1 h-5 w-5"}`}
                   >
-                    <span className={`scale-75 transition-transform ${group.collapsed ? "" : "rotate-90"}`}><IconNext /></span>
+                    <span className={`transition-transform ${wide ? "" : "scale-75"} ${group.collapsed ? "" : "rotate-90"}`}><IconNext /></span>
                   </button>
+                  </div>
                 </RailRow>
                 {!group.collapsed && accounts.map((account) => accountRow(account, group.id))}
               </div>
@@ -163,6 +172,11 @@ export function AccountRail() {
         </div>
       </div>
       <div className="mt-2 flex shrink-0 flex-col items-center gap-2">
+        {mail.accounts.length > 0 && (
+          <button type="button" className="icon-btn" title="Account groups" aria-label="Account groups" onClick={() => mail.setGroupsOpen(true)}>
+            <IconGroup />
+          </button>
+        )}
         <button
           type="button"
           className="icon-btn"
@@ -259,6 +273,7 @@ function RailButton({
   color,
   text,
   badge,
+  muted = false,
   onClick,
   onMenu,
   onStep,
@@ -270,6 +285,8 @@ function RailButton({
   color: string;
   text: string;
   badge: number;
+  /** Notifications are paused: a small crossed bell takes the place of the unread count. */
+  muted?: boolean;
   onClick: () => void;
   onMenu?: (x: number, y: number, keyboard: boolean) => void;
   onStep?: (step: -1 | 1) => void;
@@ -277,8 +294,8 @@ function RailButton({
   return (
     <button
       type="button"
-      title={label}
-      aria-label={label}
+      title={muted ? `${label} (notifications paused)` : label}
+      aria-label={muted ? `${label}, notifications paused` : label}
       aria-haspopup={onMenu ? "menu" : undefined}
       onClick={onClick}
       onKeyDown={(event: ReactKeyboardEvent<HTMLButtonElement>) => {
@@ -309,9 +326,14 @@ function RailButton({
             {badge > 99 ? "99+" : badge}
           </span>
         )}
+        {muted && (
+          <span className="absolute -right-1 -top-1 grid h-5 w-5 place-items-center rounded-full border border-line bg-panel text-muted" aria-hidden>
+            <IconBellOff className="h-3 w-3" />
+          </span>
+        )}
       </span>
       {/* Wraps instead of truncating, so a long address is always shown in full. */}
-      {wide && <span className={`min-w-0 break-all py-1 text-xs leading-snug text-ink ${square ? "pr-6 font-semibold" : "pr-2"}`}>{label}</span>}
+      {wide && <span className={`min-w-0 break-all py-1 text-xs leading-snug text-ink ${square ? "pr-9 text-sm font-semibold" : "pr-2"}`}>{label}</span>}
     </button>
   );
 }
@@ -357,7 +379,11 @@ function AccountMenu({ account, x, y, keyboard, onClose, onNewGroup }: MenuPlace
       <MenuItem onClick={run(() => mail.composeNew(account.id))}>Compose from this account</MenuItem>
       <MenuItem onClick={run(() => void mail.refresh())}>Sync now</MenuItem>
       <MenuItem onClick={run(() => void navigator.clipboard?.writeText(account.email).catch(() => {}))}>Copy email address</MenuItem>
-      <MenuItem onClick={run(() => mail.setSettingsOpen(true))}>Settings</MenuItem>
+      {(mail.settings.mutedAccounts ?? []).includes(account.id) ? (
+        <MenuItem onClick={run(() => mail.setAccountMuted(account.id, false))}>Resume notifications</MenuItem>
+      ) : (
+        <MenuItem onClick={run(() => mail.setAccountMuted(account.id, true))}>Pause notifications</MenuItem>
+      )}
       <div className="my-1 h-px bg-line" />
       <MenuItem disabled={!canStep(layout, account.id, -1)} onClick={run(() => mail.updateRail((rail) => moveStep(rail, account.id, -1)))}>Move up</MenuItem>
       <MenuItem disabled={!canStep(layout, account.id, 1)} onClick={run(() => mail.updateRail((rail) => moveStep(rail, account.id, 1)))}>Move down</MenuItem>
@@ -368,6 +394,7 @@ function AccountMenu({ account, x, y, keyboard, onClose, onNewGroup }: MenuPlace
         <MenuItem onClick={run(() => mail.updateRail((rail) => moveAccount(rail, account.id, { groupId: null, before: null })))}>{`Remove from ${current.name}`}</MenuItem>
       )}
       <MenuItem onClick={run(() => onNewGroup(account.id))}>New group…</MenuItem>
+      <MenuItem onClick={run(() => mail.setGroupsOpen(true))}>Manage groups…</MenuItem>
       <div className="my-1 h-px bg-line" />
       {/* Signing out revokes Google's access everywhere. A password account has nothing to revoke. */}
       {isGoogle(account) ? (
@@ -404,6 +431,7 @@ function GroupMenu({ group, x, y, keyboard, onClose, onRename }: MenuPlace & { g
       <MenuItem disabled={!canStep(layout, group.id, -1)} onClick={run(() => mail.updateRail((rail) => moveStep(rail, group.id, -1)))}>Move up</MenuItem>
       <MenuItem disabled={!canStep(layout, group.id, 1)} onClick={run(() => mail.updateRail((rail) => moveStep(rail, group.id, 1)))}>Move down</MenuItem>
       <div className="my-1 h-px bg-line" />
+      <MenuItem onClick={run(() => mail.setGroupsOpen(true))}>Manage groups…</MenuItem>
       <MenuItem onClick={run(() => mail.removeGroup(group.id))}>Ungroup</MenuItem>
     </RailMenu>
   );

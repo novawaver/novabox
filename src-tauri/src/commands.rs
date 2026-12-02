@@ -68,7 +68,13 @@ pub fn settings_save(app: AppHandle, settings: Settings) -> Result<(), String> {
     if next.reading_pane.is_empty() {
         next.reading_pane = "none".into();
     }
-    settings::save(&app.state::<AppState>().data_dir, &next)
+    settings::save(&app.state::<AppState>().data_dir, &next)?;
+    if let Ok(mut muted) = app.state::<AppState>().muted.lock() {
+        *muted = next.muted_accounts.iter().cloned().collect();
+    }
+    // Pausing or resuming an account changes what the taskbar and tray count.
+    crate::refresh_badge(&app);
+    Ok(())
 }
 
 #[tauri::command]

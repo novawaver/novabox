@@ -15,6 +15,9 @@ export function ThreadView() {
   const closeSnooze = useCallback(() => setSnoozeOpen(false), []);
   useDismiss(snoozeArea, snoozeOpen, closeSnooze);
   const thread = mail.thread;
+  // The buttons here act on the conversation on screen. Without naming it they would act on
+  // the rows ticked in the list instead, which this page may be covering.
+  const here = thread ? [{ accountId: thread.accountId, threadId: thread.threadId }] : [];
   if (mail.threadBusy) return <Pending label={mail.threadBusy} />;
   if (mail.threadLoading && !thread) return <Pending label="Opening…" />;
   if (!thread) return <div className="hidden flex-1 place-items-center text-muted lg:grid">Select a conversation</div>;
@@ -40,24 +43,24 @@ export function ThreadView() {
           </>
         ) : (
           <>
-            <button type="button" className="icon-btn" aria-label="Archive" title="Archive" onClick={() => void mail.act("archive")}><IconArchive /></button>
+            <button type="button" className="icon-btn" aria-label="Archive" title="Archive" onClick={() => void mail.act("archive", undefined, here)}><IconArchive /></button>
             {inTrash ? (
               <>
-                <button type="button" className="icon-btn" aria-label="Restore" title="Restore to the inbox" onClick={() => void mail.act("untrash")}><IconRestore /></button>
-                <button type="button" className="icon-btn hover:text-danger" aria-label="Delete forever" title="Delete forever. This can't be undone." onClick={() => mail.deleteForever()}><IconTrashForever /></button>
+                <button type="button" className="icon-btn" aria-label="Restore" title="Restore to the inbox" onClick={() => void mail.act("untrash", undefined, here)}><IconRestore /></button>
+                <button type="button" className="icon-btn hover:text-danger" aria-label="Delete forever" title="Delete forever. This can't be undone." onClick={() => mail.deleteForever(here)}><IconTrashForever /></button>
               </>
             ) : (
-              <button type="button" className="icon-btn" aria-label="Delete" title="Move to Trash" onClick={() => void mail.act("trash")}><IconTrash /></button>
+              <button type="button" className="icon-btn" aria-label="Delete" title="Move to Trash" onClick={() => void mail.act("trash", undefined, here)}><IconTrash /></button>
             )}
-            <button type="button" className="icon-btn" aria-label="Star" title="Star" onClick={() => void mail.act(thread.messages.some((message) => message.starred) ? "unstar" : "star")}><IconStar filled={thread.messages.some((message) => message.starred)} /></button>
-            <button type="button" className="icon-btn" aria-label="Mark as unread" title="Mark as unread" onClick={() => void mail.act("unread")}><IconUnread /></button>
+            <button type="button" className="icon-btn" aria-label="Star" title="Star" onClick={() => void mail.act(thread.messages.some((message) => message.starred) ? "unstar" : "star", undefined, here)}><IconStar filled={thread.messages.some((message) => message.starred)} /></button>
+            <button type="button" className="icon-btn" aria-label="Mark as unread" title="Mark as unread" onClick={() => void mail.act("unread", undefined, here)}><IconUnread /></button>
             <div ref={snoozeArea} className="relative">
               {mail.query.folder === "snoozed" ? (
-                <button type="button" className="icon-btn" aria-label="Unsnooze" title="Unsnooze" onClick={() => void mail.unsnooze()}><IconUnsnooze /></button>
+                <button type="button" className="icon-btn" aria-label="Unsnooze" title="Unsnooze" onClick={() => void mail.unsnooze(here)}><IconUnsnooze /></button>
               ) : (
                 <>
                   <button type="button" className={`icon-btn ${snoozeOpen ? "bg-hover text-ink" : ""}`} aria-label="Snooze" title="Snooze" aria-expanded={snoozeOpen} onClick={() => setSnoozeOpen((open) => !open)}><IconClock /></button>
-                  {snoozeOpen && <WhenMenu title="Snooze until" onPick={(at) => void mail.snooze(at)} onClose={closeSnooze} />}
+                  {snoozeOpen && <WhenMenu title="Snooze until" onPick={(at) => void mail.snooze(at, here)} onClose={closeSnooze} />}
                 </>
               )}
             </div>

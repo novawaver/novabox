@@ -44,6 +44,14 @@ export function IconRead({ className = "h-[18px] w-[18px]" }: { className?: stri
 export function IconUnsnooze({ className = "h-[18px] w-[18px]" }: { className?: string }) {
   return <svg viewBox="0 0 24 24" className={className} {...actionStroke}><path d="M6.3 6.3A8 8 0 0 0 17.7 17.7M20 12a8 8 0 0 0-10.2-7.7" /><path d="M12 8v2.5" /><path d="m4 4 16 16" /></svg>;
 }
+/** Two overlapping cards, for groups of accounts. */
+export function IconGroup({ className = "h-[18px] w-[18px]" }: { className?: string }) {
+  return <svg viewBox="0 0 24 24" className={className} {...actionStroke}><rect x="8" y="8" width="13" height="13" rx="2.5" /><path d="M16 8V5.5A2.5 2.5 0 0 0 13.5 3h-8A2.5 2.5 0 0 0 3 5.5v8A2.5 2.5 0 0 0 5.5 16H8" /></svg>;
+}
+/** A bell with a line through it, for paused notifications. */
+export function IconBellOff({ className = "h-[18px] w-[18px]" }: { className?: string }) {
+  return <svg viewBox="0 0 24 24" className={className} {...actionStroke}><path d="M8.6 4.3A6 6 0 0 1 18 9c0 2.2.4 3.9 1 5.2M6.3 6.6A6 6 0 0 0 6 9c0 5-2 6.5-2 6.5h11.5" /><path d="M10 19a2 2 0 0 0 4 0" /><path d="m4 3 16 18" /></svg>;
+}
 /** A pencil, for editing. */
 export function IconPencil({ className = "h-[14px] w-[14px]" }: { className?: string }) {
   return <svg viewBox="0 0 24 24" className={className} {...actionStroke}><path d="M4 20h4L19 9l-4-4L4 16Z" /><path d="m13.5 6.5 4 4" /></svg>;

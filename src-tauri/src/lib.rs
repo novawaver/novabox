@@ -42,6 +42,9 @@ pub(crate) struct AppState {
     /// Set while an older mailbox gets its list indexes; the database is busy until it clears.
     pub preparing: AtomicBool,
     pub close_to_tray: AtomicBool,
+    /// Accounts whose notifications are paused, kept here so counting unread mail for the
+    /// badge does not read the settings file each time.
+    pub muted: Mutex<HashSet<String>>,
     /// The unread count now drawn on the taskbar button and tray icon.
     pub badge_shown: std::sync::atomic::AtomicI64,
     pub due_running: AtomicBool,
@@ -49,13 +52,13 @@ pub(crate) struct AppState {
 }
 
 pub fn refresh_badge(app: &tauri::AppHandle) {
-    let unread = app
-        .state::<AppState>()
-        .db
-        .lock()
-        .ok()
-        .and_then(|db| db::total_unread(&db).ok())
-        .unwrap_or(0);
+    let state = app.state::<AppState>();
+    let counts = state.db.lock().ok().and_then(|db| db::unread_counts(&db).ok()).unwrap_or_default();
+    // An account with notifications paused keeps its unread mail to itself.
+    let unread: i64 = match state.muted.lock() {
+        Ok(muted) => counts.iter().filter(|(account_id, _)| !muted.contains(*account_id)).map(|(_, count)| *count).sum(),
+        Err(_) => counts.values().sum(),
+    };
     if let Some(window) = app.get_webview_window("main") {
         let title = if unread > 0 {
             format!("Novabox ({unread})")
@@ -173,6 +176,9 @@ pub fn run() {
             std::fs::create_dir_all(&dir)?;
             toast::register(&app.config().identifier, &dir);
             let db = db::open(&dir.join("novabox.db"))?;
+            let muted: HashSet<String> = settings::load(&dir)
+                .map(|saved| saved.muted_accounts.into_iter().collect())
+                .unwrap_or_default();
             let prepare = db::needs_list_indexes(&db);
             let http = reqwest::Client::builder()
                 .user_agent("Novabox/0.1")
@@ -192,6 +198,7 @@ pub fn run() {
                 sync_all_running: AtomicBool::new(false),
                 preparing: AtomicBool::new(prepare),
                 close_to_tray: AtomicBool::new(false),
+                muted: Mutex::new(muted),
                 badge_shown: std::sync::atomic::AtomicI64::new(0),
                 due_running: AtomicBool::new(false),
                 sign_in_cancel: Arc::new(AtomicBool::new(false)),

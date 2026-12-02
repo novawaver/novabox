@@ -152,6 +152,23 @@ export function SettingsDialog() {
                   </button>
                 </div>
               </Section>
+              <Section title="Account groups">
+                <p className="text-sm leading-6 text-muted">
+                  Keep accounts together in the account bar, with one combined inbox for each group.
+                </p>
+                <button
+                  type="button"
+                  className="rounded-full border border-line px-3 py-1.5 text-sm hover:bg-hover disabled:opacity-50"
+                  disabled={mail.accounts.length === 0}
+                  onClick={() => {
+                    // Groups save as they change, so Settings closes rather than keep an older copy to save over them.
+                    mail.setSettingsOpen(false);
+                    mail.setGroupsOpen(true);
+                  }}
+                >
+                  Manage groups…
+                </button>
+              </Section>
               {mail.accounts.length > 0 && (
                 <Section title="Signatures">
                   {mail.accounts.map((account) => (

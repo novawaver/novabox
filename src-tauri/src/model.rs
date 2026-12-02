@@ -227,6 +227,9 @@ pub struct Settings {
     /// Top-level order of the account bar: account ids and group ids.
     pub rail_order: Vec<String>,
     pub account_groups: Vec<AccountGroup>,
+    /// Accounts whose notifications are paused: no new-mail notices, and their unread mail
+    /// is left out of the count on the taskbar, tray and account bar.
+    pub muted_accounts: Vec<String>,
 }
 
 impl Default for Settings {
@@ -248,6 +251,7 @@ impl Default for Settings {
             show_account_emails: false,
             rail_order: Vec::new(),
             account_groups: Vec::new(),
+            muted_accounts: Vec::new(),
         }
     }
 }

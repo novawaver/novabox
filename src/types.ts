@@ -167,6 +167,8 @@ export type Settings = {
   /** Top-level order of the account bar: account ids and group ids. */
   railOrder: string[];
   accountGroups: AccountGroup[];
+  /** Accounts whose notifications are paused: no new-mail notices and no unread count. */
+  mutedAccounts: string[];
 };
 
 export type FolderCounts = {
@@ -280,6 +282,7 @@ export const defaultSettings: Settings = {
   showAccountEmails: false,
   railOrder: [],
   accountGroups: [],
+  mutedAccounts: [],
 };
 
 export const emptyCounts: FolderCounts = {

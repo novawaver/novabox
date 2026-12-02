@@ -156,6 +156,11 @@ export type MailApi = {
   /** Rearranges the account bar. `change` gets the current order with new accounts filled in. */
   updateRail: (change: (layout: RailLayout) => RailLayout) => void;
   removeGroup: (id: string) => void;
+  /** Pauses or resumes an account's notifications and its unread count on the badges. */
+  setAccountMuted: (accountId: string, muted: boolean) => void;
+  /** Whether the dialog that manages account groups is open. */
+  groupsOpen: boolean;
+  setGroupsOpen: (open: boolean) => void;
   setShowAccountEmails: (show: boolean) => void;
   setFolder: (folder: Folder, labelId?: string | null) => void;
   setCategory: (category: Category) => void;
@@ -239,6 +244,7 @@ export function MailProvider({ children }: { children: ReactNode }) {
   const [cursor, setCursor] = useState(0);
   const [settings, setSettings] = useState<Settings>(defaultSettings);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [groupsOpen, setGroupsOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [composes, setComposes] = useState<ComposeDraft[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -326,11 +332,17 @@ export function MailProvider({ children }: { children: ReactNode }) {
     }
     const open = openRef.current;
     if (!open) return;
+    // Reading it takes a moment. If the conversation was closed or another opened meanwhile,
+    // this copy is out of date: showing it would leave a page whose buttons act on nothing.
+    const still = () => openRef.current?.accountId === open.accountId && openRef.current.threadId === open.threadId;
     try {
-      setThread(await api.threadGet(open.accountId, open.threadId));
+      const detail = await api.threadGet(open.accountId, open.threadId);
+      if (still()) setThread(detail);
     } catch {
-      setThread(null);
-      openRef.current = null;
+      if (still()) {
+        setThread(null);
+        openRef.current = null;
+      }
     }
   }
   reloadRef.current = async () => {
@@ -882,6 +894,8 @@ export function MailProvider({ children }: { children: ReactNode }) {
   // Routes one notification to the in-app stack and/or the desktop (Windows toast or
   // Novabox pop-up). A test ignores focus so you can see both while Settings is open.
   function deliver(payload: Omit<Notice, "id">, prefs: Settings, test = false) {
+    // A paused account stays quiet: nothing in the window, on the desktop or in the pop-up.
+    if (!test && payload.accountId && (prefs.mutedAccounts ?? []).includes(payload.accountId) && (payload.kind === "mail" || payload.kind === "snooze")) return;
     const account = box.accounts.find((item) => item.id === payload.accountId);
     const notice: Notice = { ...payload, id: newId("notice"), accountEmail: payload.accountEmail ?? account?.email ?? null };
     const inFront = !test && document.visibilityState === "visible" && document.hasFocus();
@@ -1038,6 +1052,13 @@ export function MailProvider({ children }: { children: ReactNode }) {
 
   function updateRail(change: (layout: RailLayout) => RailLayout) {
     void patchSettings(change(normalizeRail(accountsRef.current, settingsRef.current)));
+  }
+
+  function setAccountMuted(accountId: string, muted: boolean) {
+    const others = (settingsRef.current.mutedAccounts ?? []).filter((id) => id !== accountId);
+    void patchSettings({ mutedAccounts: muted ? [...others, accountId] : others });
+    const email = accountsRef.current.find((account) => account.id === accountId)?.email ?? "this account";
+    toast(muted ? `Notifications paused for ${email}` : `Notifications resumed for ${email}`);
   }
 
   function removeGroup(id: string) {
@@ -1557,6 +1578,9 @@ export function MailProvider({ children }: { children: ReactNode }) {
     selectGroup,
     updateRail,
     removeGroup,
+    groupsOpen,
+    setGroupsOpen,
+    setAccountMuted,
     setShowAccountEmails: (show) => void patchSettings({ showAccountEmails: show }),
     setFolder,
     setCategory,

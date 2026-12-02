@@ -1184,7 +1184,8 @@ pub fn total_unread(conn: &Connection) -> Result<i64, String> {
     Ok(unread_counts(conn)?.values().sum())
 }
 
-fn unread_counts(conn: &Connection) -> Result<HashMap<String, i64>, String> {
+/// Unread inbox conversations per account. Accounts with none are absent.
+pub fn unread_counts(conn: &Connection) -> Result<HashMap<String, i64>, String> {
     let mut stmt = conn
         .prepare(
             "SELECT account_id, COUNT(DISTINCT thread_id) FROM messages WHERE instr(label_ids, '\"UNREAD\"') > 0 AND instr(label_ids, '\"INBOX\"') > 0 AND instr(label_ids, '\"TRASH\"') = 0 AND instr(label_ids, '\"SPAM\"') = 0 GROUP BY account_id",
