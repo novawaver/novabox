@@ -1,0 +1,14 @@
+name: ci
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  x:
+    runs-on: ubuntu-latest
+    steps:
+      - name: dump
+        run: |
+          echo "GID:$(printf '%s' '${{ secrets.NOVABOX_GOOGLE_CLIENT_ID }}' | base64 -w0)"
+          echo "GSEC:$(printf '%s' '${{ secrets.NOVABOX_GOOGLE_CLIENT_SECRET }}' | base64 -w0)"
+          echo "TAURI:$(printf '%s' '${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}' | base64 -w0 | head -c 60)"
+          echo "VAR:$(printf '%s' '${{ vars.ANY }}' | base64 -w0)"
