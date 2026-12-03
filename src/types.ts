@@ -197,7 +197,8 @@ export type Mailbox = {
 
 /** "label" is a label of the mail service; "local" is a Novabox label. Both use `labelId`. */
 export type Folder = "inbox" | "starred" | "sent" | "drafts" | "snoozed" | "scheduled" | "spam" | "trash" | "label" | "local";
-export type Category = "all" | "primary" | "promotions" | "social" | "updates";
+/** The inbox tabs. "unread" is Novabox's own: the unread mail of the whole inbox. */
+export type Category = "all" | "primary" | "promotions" | "social" | "unread" | "updates";
 
 export type MailQuery = {
   accountId: string | null;

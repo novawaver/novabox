@@ -13,7 +13,7 @@ use crate::files;
 use crate::gmail;
 use crate::imap;
 use crate::mime_build::{self, OutgoingMail};
-use crate::outbox::{self, Job};
+use crate::outbox::{self, Job, Queued};
 use rand::RngCore;
 
 use crate::model::{
@@ -269,8 +269,8 @@ pub async fn threads_modify(app: AppHandle, batch: ModifyBatch) -> Result<(), St
         return Ok(());
     }
     let change = action_change(&batch.action, batch.label_id.as_deref())?;
+    change_now(&app, &batch.targets, &change)?;
     for target in &batch.targets {
-        change_now(&app, target, &change)?;
         if matches!(batch.action.as_str(), "trash" | "spam") {
             let account_id = target.account_id.clone();
             let thread_id = target.thread_id.clone();
@@ -656,8 +656,8 @@ pub async fn threads_snooze(app: AppHandle, targets: Vec<ThreadTarget>, until_at
         return Err("Choose a time in the future.".into());
     }
     let change = action_change("archive", None)?;
+    change_now(&app, &targets, &change)?;
     for target in &targets {
-        change_now(&app, target, &change)?;
         let account_id = target.account_id.clone();
         let thread_id = target.thread_id.clone();
         with_db(&app, |conn| db::snooze_set(conn, &account_id, &thread_id, until_at))?;
@@ -670,8 +670,8 @@ pub async fn threads_snooze(app: AppHandle, targets: Vec<ThreadTarget>, until_at
 #[tauri::command]
 pub async fn threads_unsnooze(app: AppHandle, targets: Vec<ThreadTarget>) -> Result<(), String> {
     let change = action_change("unarchive", None)?;
+    change_now(&app, &targets, &change)?;
     for target in &targets {
-        change_now(&app, target, &change)?;
         let account_id = target.account_id.clone();
         let thread_id = target.thread_id.clone();
         with_db(&app, |conn| db::snooze_clear(conn, &account_id, &thread_id))?;
@@ -798,24 +798,38 @@ async fn apply_change(app: &AppHandle, target: &ThreadTarget, change: &Change) -
     local_change(app, target, change)
 }
 
-/// Applies a change on this PC and queues it for the mail service, which may refuse it and roll it back.
-fn change_now(app: &AppHandle, target: &ThreadTarget, change: &Change) -> Result<(), String> {
-    let before = with_db(app, |conn| db::thread_labels(conn, &target.account_id, &target.thread_id))?;
-    local_change(app, target, change)?;
-    outbox::push(
-        app,
-        Job::Change {
-            target: target.clone(),
-            change: change.clone(),
-            before,
-        },
-    );
-    Ok(())
+/// Applies a change to these conversations on this PC and queues it for the mail service,
+/// which may refuse it and roll it back. Each account gets its conversations as one job, so
+/// a server that moves mail between folders does a whole selection in one go.
+fn change_now(app: &AppHandle, targets: &[ThreadTarget], change: &Change) -> Result<(), String> {
+    let mut jobs: Vec<(String, Vec<Queued>)> = Vec::new();
+    let mut result = Ok(());
+    for target in targets {
+        let changed = with_db(app, |conn| db::thread_labels(conn, &target.account_id, &target.thread_id))
+            .and_then(|before| local_change(app, target, change).map(|_| before));
+        let before = match changed {
+            Ok(before) => before,
+            Err(err) => {
+                result = Err(err);
+                break;
+            }
+        };
+        let queued = Queued { thread_id: target.thread_id.clone(), before };
+        match jobs.iter_mut().find(|(account_id, _)| *account_id == target.account_id) {
+            Some((_, items)) => items.push(queued),
+            None => jobs.push((target.account_id.clone(), vec![queued])),
+        }
+    }
+    // What did change here is still sent, even when a later conversation could not be changed.
+    for (account_id, items) in jobs {
+        outbox::push(app, Job::Change { account_id, change: change.clone(), items });
+    }
+    result
 }
 
 pub(crate) async fn remote_change(app: &AppHandle, target: &ThreadTarget, change: &Change) -> Result<(), String> {
     if imap::uses(app, &target.account_id) {
-        return imap::change(app, target, change).await;
+        return imap::change(app, &target.account_id, vec![target.thread_id.clone()], change).await;
     }
     match change {
         Change::Trash => gmail::trash_thread(app, &target.account_id, &target.thread_id).await,
@@ -828,7 +842,9 @@ pub(crate) async fn remote_change(app: &AppHandle, target: &ThreadTarget, change
 
 pub(crate) fn local_change(app: &AppHandle, target: &ThreadTarget, change: &Change) -> Result<(), String> {
     let (add, remove): (Vec<String>, Vec<String>) = match change {
-        Change::Trash => (vec!["TRASH".into()], vec!["INBOX".into()]),
+        // Mail is in Spam or in Trash, never both. Leaving SPAM on would keep a conversation
+        // deleted from Spam in that list until the next sync brought the mail service's labels.
+        Change::Trash => (vec!["TRASH".into()], vec!["INBOX".into(), "SPAM".into()]),
         Change::Untrash => (vec!["INBOX".into()], vec!["TRASH".into()]),
         Change::Labels { add, remove } => (add.clone(), remove.clone()),
     };

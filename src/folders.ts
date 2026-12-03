@@ -51,6 +51,8 @@ export function messageInFolder(
           return social;
         case "updates":
           return updates;
+        case "unread":
+          return hasLabel(labels, "UNREAD");
         default:
           return !promotions && !social && !updates;
       }
@@ -303,7 +305,7 @@ export function applyThreadAction(
       break;
     case "trash":
       add.push("TRASH");
-      remove.push("INBOX");
+      remove.push("INBOX", "SPAM");
       break;
     case "untrash":
       add.push("INBOX");

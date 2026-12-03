@@ -26,7 +26,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::commands::{with_db, Change};
 use crate::db;
 use crate::files;
-use crate::model::{Account, Address, AttachmentMeta, Label, StoredMessage, SyncProgress, ThreadTarget};
+use crate::model::{Account, Address, AttachmentMeta, Label, StoredMessage, SyncProgress};
 use crate::secrets;
 use crate::AppState;
 
@@ -36,6 +36,9 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const IO_TIMEOUT: Duration = Duration::from_secs(90);
 /// Messages downloaded by one sync. The first sync of a new account takes a little more.
 const SYNC_BATCH: usize = 200;
+/// The most messages named in one command, which keeps a big selection's command line short
+/// enough for any server.
+const UID_CHUNK: usize = 500;
 const FIRST_SYNC_BATCH: usize = 300;
 /// One download command asks for at most this many messages, or this many bytes.
 const FETCH_COUNT: usize = 20;
@@ -1090,17 +1093,24 @@ fn expunge(conn: &mut Conn, set: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Applies a change to a conversation on the server.
-pub async fn change(app: &AppHandle, target: &ThreadTarget, change: &Change) -> Result<(), String> {
-    let (thread_id, change) = (target.thread_id.clone(), change.clone());
-    run(app, &target.account_id, move |app, account, conn| {
-        change_thread(app, account, conn, &thread_id, &change)
+/// Applies a change to conversations of one account on the server, all together: each
+/// folder is opened once and its messages are moved with one command.
+pub async fn change(app: &AppHandle, account_id: &str, thread_ids: Vec<String>, change: &Change) -> Result<(), String> {
+    let change = change.clone();
+    run(app, account_id, move |app, account, conn| {
+        change_threads(app, account, conn, &thread_ids, &change)
     })
     .await
 }
 
-fn change_thread(app: &AppHandle, account: &Account, conn: &mut Conn, thread_id: &str, change: &Change) -> Result<(), String> {
-    let messages = with_db(app, |db| db::thread_senders(db, &account.id, thread_id))?;
+fn change_threads(app: &AppHandle, account: &Account, conn: &mut Conn, thread_ids: &[String], change: &Change) -> Result<(), String> {
+    let messages = with_db(app, |db| {
+        let mut messages = Vec::new();
+        for thread_id in thread_ids {
+            messages.extend(db::thread_senders(db, &account.id, thread_id)?);
+        }
+        Ok(messages)
+    })?;
     if messages.is_empty() {
         return Ok(());
     }
@@ -1150,7 +1160,9 @@ fn change_thread(app: &AppHandle, account: &Account, conn: &mut Conn, thread_id:
             continue;
         }
         for command in &commands {
-            conn.session.uid_store(uid_set(&batch.all), command).map_err(fail)?;
+            for uids in batch.all.chunks(UID_CHUNK) {
+                conn.session.uid_store(uid_set(uids), command).map_err(fail)?;
+            }
         }
         let mut by_target: Vec<((Role, Option<String>), Vec<u32>)> = Vec::new();
         for (role, label, uid) in &batch.moves {
@@ -1177,7 +1189,9 @@ fn change_thread(app: &AppHandle, account: &Account, conn: &mut Conn, thread_id:
                     folder
                 }
             };
-            move_messages(conn, &uids, &to)?;
+            for uids in uids.chunks(UID_CHUNK) {
+                move_messages(conn, uids, &to)?;
+            }
             for folder in [&to, &batch.folder] {
                 if !touched.iter().any(|known| known.key == folder.key) {
                     touched.push(folder.clone());

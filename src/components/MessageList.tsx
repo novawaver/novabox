@@ -1,5 +1,5 @@
 import { formatListDate, personName, threadKey } from "../format";
-import { IconArchive, IconBack, IconClock, IconLabel, IconNext, IconPaperclip, IconRead, IconRefresh, IconRestore, IconSpam, IconStar, IconTrash, IconTrashForever, IconUnread, IconUnsnooze } from "./Icons";
+import { IconArchive, IconBack, IconClock, IconLabel, IconNext, IconNotSpam, IconPaperclip, IconRead, IconRefresh, IconRestore, IconSpam, IconStar, IconTrash, IconTrashForever, IconUnread, IconUnsnooze } from "./Icons";
 import { LocalLabelDialog } from "./LocalLabelDialog";
 import { WhenMenu } from "./WhenMenu";
 import { useMail } from "../state/MailProvider";
@@ -12,6 +12,7 @@ const TABS: { id: Category; label: string }[] = [
   { id: "primary", label: "Primary" },
   { id: "promotions", label: "Promotions" },
   { id: "social", label: "Social" },
+  { id: "unread", label: "Unread" },
   { id: "updates", label: "Updates" },
 ];
 
@@ -31,10 +32,12 @@ export function MessageList({ className = "" }: { className?: string }) {
     document.querySelector(`[data-row="${mail.cursor}"]`)?.scrollIntoView({ block: "nearest" });
   }, [mail.cursor]);
   const inboxTabs = mail.settings.inboxTabs ?? defaultInboxTabs;
-  const tabs = TABS.filter((tab) => tab.id === "all" || tab.id === "primary" || inboxTabs[tab.id as keyof InboxTabs]);
+  // All, Primary and Unread are always there; the category tabs follow the inbox settings.
+  const fixed = (id: Category) => id === "all" || id === "primary" || id === "unread";
+  const tabs = TABS.filter((tab) => fixed(tab.id) || inboxTabs[tab.id as keyof InboxTabs]);
   useEffect(() => {
     const category = mail.query.category;
-    if (mail.query.folder === "inbox" && category !== "all" && category !== "primary" && !inboxTabs[category]) {
+    if (mail.query.folder === "inbox" && !fixed(category) && !inboxTabs[category as keyof InboxTabs]) {
       mail.setCategory("primary");
     }
   }, [mail.query.folder, mail.query.category, inboxTabs, mail.setCategory]);
@@ -44,11 +47,14 @@ export function MessageList({ className = "" }: { className?: string }) {
     promotions: mail.counts.promotionsUnread,
     social: mail.counts.socialUnread,
     updates: mail.counts.updatesUnread,
+    // Every unread conversation of the inbox, whichever tab it sits under.
+    unread: mail.counts.primaryUnread + mail.counts.promotionsUnread + mail.counts.socialUnread + mail.counts.updatesUnread,
   };
   const accountIds = new Set(mail.checked.map((key) => key.split("\t")[0]));
   const labelAccount = accountIds.size === 1 ? [...accountIds][0] : mail.query.accountId;
   const labelChoices = mail.labels.filter((label) => label.kind === "user" && (!labelAccount || label.accountId === labelAccount));
   const inTrash = mail.query.folder === "trash";
+  const inSpam = mail.query.folder === "spam";
   const [newLabel, setNewLabel] = useState(false);
   const localLabels = mail.mode === "live" ? mail.localLabels : [];
   // The rows the toolbar acts on, to tell which Novabox labels they all carry already.
@@ -98,7 +104,11 @@ export function MessageList({ className = "" }: { className?: string }) {
           <button type="button" className="icon-btn" aria-label="Delete" title="Move to Trash" disabled={!hasTargets} onClick={() => void mail.act("trash")}><IconTrash /></button>
         )}
         <button type="button" className="icon-btn" aria-label="Mark as read" title="Mark as read" disabled={!hasTargets} onClick={() => void mail.act("read")}><IconRead /></button>
-        <button type="button" className="icon-btn" aria-label="Report spam" title="Report spam" disabled={!hasTargets} onClick={() => void mail.act("spam")}><IconSpam /></button>
+        {inSpam ? (
+          <button type="button" className="icon-btn" aria-label="Not spam" title="Not spam. Moves it to the inbox." disabled={!hasTargets} onClick={() => void mail.act("unspam")}><IconNotSpam /></button>
+        ) : (
+          <button type="button" className="icon-btn" aria-label="Report spam" title="Report spam" disabled={!hasTargets} onClick={() => void mail.act("spam")}><IconSpam /></button>
+        )}
         {mail.query.folder === "snoozed" ? (
           <button type="button" className="icon-btn" aria-label="Unsnooze" title="Unsnooze" disabled={!hasTargets} onClick={() => void mail.unsnooze()}><IconUnsnooze /></button>
         ) : mail.query.folder !== "scheduled" && (
@@ -284,7 +294,8 @@ export function MessageList({ className = "" }: { className?: string }) {
                   <div
                     className={`absolute inset-y-0 right-0 hidden items-center gap-0.5 pl-3 pr-1 font-normal text-ink group-hover:flex group-focus-within:flex ${active ? "bg-selected" : "bg-hover"}`}
                   >
-                    {!inTrash && mail.query.folder !== "spam" && rowAction("Archive", "archive", <IconArchive />)}
+                    {!inTrash && !inSpam && rowAction("Archive", "archive", <IconArchive />)}
+                    {inSpam && rowAction("Not spam", "unspam", <IconNotSpam />)}
                     {inTrash ? rowAction("Restore to the inbox", "untrash", <IconRestore />) : rowAction("Move to Trash", "trash", <IconTrash />)}
                     {inTrash && (
                       <button

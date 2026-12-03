@@ -52,6 +52,10 @@ export function IconGroup({ className = "h-[18px] w-[18px]" }: { className?: str
 export function IconBellOff({ className = "h-[18px] w-[18px]" }: { className?: string }) {
   return <svg viewBox="0 0 24 24" className={className} {...actionStroke}><path d="M8.6 4.3A6 6 0 0 1 18 9c0 2.2.4 3.9 1 5.2M6.3 6.6A6 6 0 0 0 6 9c0 5-2 6.5-2 6.5h11.5" /><path d="M10 19a2 2 0 0 0 4 0" /><path d="m4 3 16 18" /></svg>;
 }
+/** The spam octagon with a tick in it, for mail that is not spam after all. */
+export function IconNotSpam({ className = "h-[18px] w-[18px]" }: { className?: string }) {
+  return <svg viewBox="0 0 24 24" className={className} {...actionStroke}><path d="M7.9 2h8.2L22 7.9v8.2L16.1 22H7.9L2 16.1V7.9Z" /><path d="m8 12.3 2.7 2.7L16 9.5" /></svg>;
+}
 /** A pencil, for editing. */
 export function IconPencil({ className = "h-[14px] w-[14px]" }: { className?: string }) {
   return <svg viewBox="0 0 24 24" className={className} {...actionStroke}><path d="M4 20h4L19 9l-4-4L4 16Z" /><path d="m13.5 6.5 4 4" /></svg>;

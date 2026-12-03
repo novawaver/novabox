@@ -3,7 +3,7 @@ import { useDismiss } from "../useDismiss";
 import { formatBytes, formatFullDate, formatPeople, initials, personName } from "../format";
 import { blockPageMenu, openExternal } from "../platform";
 import { cleanEmail } from "../sanitize";
-import { IconArchive, IconBack, IconClock, IconRestore, IconStar, IconTrash, IconTrashForever, IconUnread, IconUnsnooze } from "./Icons";
+import { IconArchive, IconBack, IconClock, IconNotSpam, IconRestore, IconStar, IconTrash, IconTrashForever, IconUnread, IconUnsnooze } from "./Icons";
 import { WhenMenu } from "./WhenMenu";
 import { useMail } from "../state/MailProvider";
 import { LOCAL_LABEL_COLORS, type MessageDetail } from "../types";
@@ -22,6 +22,7 @@ export function ThreadView() {
   if (mail.threadLoading && !thread) return <Pending label="Opening…" />;
   if (!thread) return <div className="hidden flex-1 place-items-center text-muted lg:grid">Select a conversation</div>;
   const inTrash = thread.messages.some((message) => message.labelIds.includes("TRASH"));
+  const inSpam = thread.messages.some((message) => message.labelIds.includes("SPAM"));
   const labels = mail.labels.filter((label) => label.accountId === thread.accountId && label.kind === "user" && thread.messages.some((message) => message.labelIds.includes(label.id)));
   // Novabox labels are on the conversation's row in the list, not on its messages.
   const row = mail.threads.find((item) => item.accountId === thread.accountId && item.threadId === thread.threadId);
@@ -54,6 +55,9 @@ export function ThreadView() {
             )}
             <button type="button" className="icon-btn" aria-label="Star" title="Star" onClick={() => void mail.act(thread.messages.some((message) => message.starred) ? "unstar" : "star", undefined, here)}><IconStar filled={thread.messages.some((message) => message.starred)} /></button>
             <button type="button" className="icon-btn" aria-label="Mark as unread" title="Mark as unread" onClick={() => void mail.act("unread", undefined, here)}><IconUnread /></button>
+            {inSpam && (
+              <button type="button" className="tool-btn inline-flex items-center gap-1.5" title="Not spam. Moves it to the inbox." onClick={() => void mail.act("unspam", undefined, here)}><IconNotSpam /> Not spam</button>
+            )}
             <div ref={snoozeArea} className="relative">
               {mail.query.folder === "snoozed" ? (
                 <button type="button" className="icon-btn" aria-label="Unsnooze" title="Unsnooze" onClick={() => void mail.unsnooze(here)}><IconUnsnooze /></button>

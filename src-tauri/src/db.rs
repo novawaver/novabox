@@ -1484,6 +1484,8 @@ enum Tab {
     Promotions,
     Social,
     Updates,
+    /// Not one of Gmail's categories: the unread mail of the whole inbox.
+    Unread,
 }
 
 /// A folder, as a test of one message's flags.
@@ -1516,6 +1518,7 @@ impl View {
                 "promotions" => Tab::Promotions,
                 "social" => Tab::Social,
                 "updates" => Tab::Updates,
+                "unread" => Tab::Unread,
                 _ => Tab::Primary,
             },
             promotions: tabs.promotions,
@@ -1544,6 +1547,7 @@ impl View {
                     Tab::Promotions => promotions,
                     Tab::Social => social,
                     Tab::Updates => updates,
+                    Tab::Unread => has(UNREAD),
                     Tab::Primary => !promotions && !social && !updates,
                 }
             }
@@ -2068,6 +2072,35 @@ mod tests {
         set_labels(&conn, "acct", "s", &["SENT".to_string()]).unwrap();
         assert!(ask("scheduled").threads.is_empty());
         assert_eq!(ask("sent").threads.len(), 1);
+    }
+
+    #[test]
+    fn unread_tab_lists_unread_inbox_mail_of_every_category() {
+        let conn = Connection::open_in_memory().unwrap();
+        migrate(&conn).unwrap();
+        upsert_message(&conn, &message("a", "t1", &["INBOX", "UNREAD"], "Lease", "rent is due")).unwrap();
+        upsert_message(&conn, &message("b", "t2", &["INBOX", "UNREAD", "CATEGORY_PROMOTIONS"], "Sale", "half price")).unwrap();
+        upsert_message(&conn, &message("c", "t3", &["INBOX"], "Read", "seen already")).unwrap();
+        upsert_message(&conn, &message("d", "t4", &["UNREAD", "SPAM"], "Spam", "not wanted")).unwrap();
+        upsert_message(&conn, &message("e", "t5", &["UNREAD"], "Archived", "filed unread")).unwrap();
+        let found = query_mailbox(
+            &conn,
+            &ThreadQuery {
+                account_id: None,
+                account_ids: None,
+                folder: "inbox".into(),
+                label_id: None,
+                category: Some("unread".into()),
+                search: None,
+                limit: 50,
+                offset: 0,
+                inbox_tabs: InboxTabs::default(),
+            },
+        )
+        .unwrap();
+        let mut subjects: Vec<&str> = found.threads.iter().map(|thread| thread.subject.as_str()).collect();
+        subjects.sort();
+        assert_eq!(subjects, vec!["Lease", "Sale"]);
     }
 
     #[test]

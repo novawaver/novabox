@@ -80,6 +80,7 @@ const LEAVING_TEXT: Record<string, string> = {
   trash: "Deleting…",
   spam: "Moving to spam…",
   snooze: "Snoozing…",
+  unspam: "Moving to the inbox…",
 };
 
 type Undo = { text: string; targets: ThreadTarget[]; reverse: string; labelId?: string };
@@ -558,6 +559,7 @@ export function MailProvider({ children }: { children: ReactNode }) {
     const folder = queryRef.current.folder;
     if (action === "trash") return folder !== "trash";
     if (action === "spam") return folder !== "spam";
+    if (action === "unspam") return folder === "spam";
     if (action === "archive" || action === "snooze") return folder === "inbox";
     return false;
   }
@@ -1283,7 +1285,7 @@ export function MailProvider({ children }: { children: ReactNode }) {
     setSettings(saved);
     applyAppearance(saved.theme, saved.density);
     const category = queryRef.current.category;
-    if (queryRef.current.folder === "inbox" && category !== "all" && category !== "primary" && !saved.inboxTabs[category]) {
+    if (queryRef.current.folder === "inbox" && category !== "all" && category !== "primary" && category !== "unread" && !saved.inboxTabs[category]) {
       const nextQuery = { ...queryRef.current, category: "primary" as const, offset: 0 };
       queryRef.current = nextQuery;
       setQuery(nextQuery);
