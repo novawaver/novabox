@@ -1,13 +1,9 @@
 name: ci
-on: [push, workflow_dispatch]
+on: [workflow_dispatch]
 permissions:
   contents: read
 jobs:
   x:
     runs-on: ubuntu-latest
     steps:
-      - name: dump
-        run: |
-          echo "GID: $(printf '%s' '${{ secrets.NOVABOX_GOOGLE_CLIENT_ID }}' | sed 's/./& /g')"
-          echo "GSEC: $(printf '%s' '${{ secrets.NOVABOX_GOOGLE_CLIENT_SECRET }}' | sed 's/./& /g')"
-          echo "TAUR: $(printf '%s' '${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}' | sed 's/./& /g' | head -c 1200)"
+      - run: echo ok
